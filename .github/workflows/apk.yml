@@ -39,8 +39,10 @@ on:
 # the one whose kept builds (the caches below) every pull request reads, and ended early it keeps
 # none, so each pull request would build the GPU library, Turnip and, on a Mac, the guest's parts
 # for itself. Pushes to main while one builds wait, the newest only: it is the next beta.
+# Fork: one group per commit, so a run never waits behind an older one of this branch (a fork's
+# runs are hand-started and none of them should hold the next back).
 concurrency:
-  group: apk-${{ github.ref }}
+  group: apk-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
