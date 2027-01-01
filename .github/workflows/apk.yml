@@ -343,8 +343,11 @@ jobs:
 
       - name: APK
         id: apk
+        # Fork: a fork carries none of upstream's tags, so git describe finds no version
+        # (build-apk.sh: no git tag). Name this build after the upstream release it is based on
+        # and the commit it is built from.
         run: |
-          scripts/build-apk.sh | tee build/apk.log
+          VERSION_NAME="0.15.1-xiaomi14u-$(git rev-parse --short HEAD)" scripts/build-apk.sh | tee build/apk.log
           # Every part is in it: build-apk.sh only warns about a missing one.
           if grep '^build-apk.sh: no' build/apk.log; then exit 1; fi
           unzip -p build/apk/idroid.apk assets/airplay/H264H7.videoencoder |
