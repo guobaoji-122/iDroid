@@ -79,7 +79,10 @@ jobs:
 
   ios:
     needs: ios-kept
-    if: needs.ios-kept.outputs.hit != 'true'
+    # Fork: there is no runner labelled xcode-27 here (that is upstream's Mac farm). The parts
+    # this job makes are taken from the fork's "ios-parts" release asset instead; the build job
+    # below downloads it when the cache misses.
+    if: ${{ false }}
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -143,7 +146,7 @@ jobs:
       !cancelled() && needs.ios-kept.result == 'success'
       && (needs.ios.result == 'success' || needs.ios.result == 'skipped')
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 350
     outputs:
       signed: ${{ steps.key.outputs.signed }}
       version: ${{ steps.apk.outputs.version }}
@@ -162,11 +165,18 @@ jobs:
         with:
           path: build/ios
           key: ${{ needs.ios-kept.outputs.key }}
-      - uses: actions/download-artifact@v8
+      # Fork: no Mac runner here, so on a cache miss the parts come from the "ios-parts"
+      # release asset of this repository: ios.tar built by upstream tiann/iDroid on its Mac
+      # for the same ios-kept key (same guest/, scripts, gpu/patches and bundle as this commit).
+      - name: iOS parts from the fork's ios-parts release asset
         if: steps.kept.outputs.cache-hit != 'true'
-        with:
-          name: ios
-          path: build/ios
+        run: |
+          mkdir -p build/ios
+          curl -fL --retry 5 --retry-all-errors \
+            -o build/ios/ios.tar \
+            "https://github.com/${{ github.repository }}/releases/download/ios-parts/ios.tar"
+          ls -l build/ios
+          tar -tf build/ios/ios.tar | head -5
       - uses: actions/cache/save@v6
         if: steps.kept.outputs.cache-hit != 'true'
         with:

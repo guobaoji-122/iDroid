@@ -133,8 +133,18 @@ final class Gpu {
 
         static TurnipMode current(Context c) {
             String saved = WatchSettings.string(c, PREF, SAFE.name());
-            try { return valueOf(saved); }
+            TurnipMode mode;
+            try { mode = valueOf(saved); }
             catch (IllegalArgumentException e) { return SAFE; }
+            // Xiaomi 14 Ultra (SM8650, Adreno 750): with UBWC on, Turnip draws snow, black
+            // blocks and torn frames (#4976, #5027; docs/gpu/adreno-740-turnip.md). The safe
+            // mode keeps the buffers uncompressed, so this fork never runs a compressed mode
+            // on the phone, whatever the saved setting says.
+            if (mode != SAFE && Xiaomi14Ultra.is()) {
+                Log.i(TAG, "Turnip GPU mode " + mode + " draws artifacts on Xiaomi 14 Ultra, using SAFE");
+                return SAFE;
+            }
+            return mode;
         }
 
         void save(Context c) {

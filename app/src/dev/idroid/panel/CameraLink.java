@@ -1051,28 +1051,49 @@ final class CameraLink implements Closeable {
                 if (ultra == null || !(field(ultra) > 0)) return lenses;
                 base = field(ultra);
             }
+            java.util.Set<String> named = new java.util.HashSet<>();
             for (String id : source.info.getPhysicalCameraIds()) {
-                try {
-                    CameraCharacteristics c = manager.getCameraCharacteristics(id);
-                    float factor = field(c) / base;
-                    if (!(factor > 1.05f && factor <= 128) ||
-                            !Integer.valueOf(CameraCharacteristics.LENS_FACING_BACK).equals(
-                                    c.get(CameraCharacteristics.LENS_FACING))) continue;
-                    Float closest = c.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
-                    Integer calibration = c.get(CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION);
-                    boolean calibrated = calibration != null &&
-                            calibration != CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_UNCALIBRATED;
-                    boolean flash = Boolean.TRUE.equals(c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE));
-                    lenses.add(new Lens(id, factor, calibrated && closest != null ? closest : 0,
-                            standalone.contains(id), flash));
-                } catch (CameraAccessException | IllegalArgumentException | SecurityException e) {
-                    // A hidden physical ID may be unavailable to this app.
+                named.add(id);
+                Lens lens = opticalLens(manager, id, base, standalone.contains(id));
+                if (lens != null) lenses.add(lens);
+            }
+            // Xiaomi 14 Ultra (aurora): HyperOS names only the ultra wide and the 3.2x
+            // telephoto as the logical back camera's physical cameras. The 5x periscope is a
+            // rear camera of its own (an id of its own in getCameraIdList) which the zoom
+            // ladder therefore never reached. Add the rear cameras the logical camera does
+            // not name, so 5x is an optical stop and not only a crop.
+            if (Xiaomi14Ultra.is() && source.zoom == null) {
+                for (String id : standalone) {
+                    if (named.contains(id)) continue;
+                    Lens lens = opticalLens(manager, id, base, true);
+                    if (lens != null) lenses.add(lens);
                 }
             }
         } catch (CameraAccessException | SecurityException e) {
             lenses.clear();
         }
         return lenses;
+    }
+
+    /** One rear lens `id` as a step of the zoom ladder: its factor over `base`, or null. */
+    private static Lens opticalLens(CameraManager manager, String id, float base, boolean standalone) {
+        try {
+            CameraCharacteristics c = manager.getCameraCharacteristics(id);
+            float factor = field(c) / base;
+            if (!(factor > 1.05f && factor <= 128) ||
+                    !Integer.valueOf(CameraCharacteristics.LENS_FACING_BACK).equals(
+                            c.get(CameraCharacteristics.LENS_FACING))) return null;
+            Float closest = c.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
+            Integer calibration = c.get(CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION);
+            boolean calibrated = calibration != null &&
+                    calibration != CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_UNCALIBRATED;
+            boolean flash = Boolean.TRUE.equals(c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE));
+            return new Lens(id, factor, calibrated && closest != null ? closest : 0,
+                    standalone, flash);
+        } catch (CameraAccessException | IllegalArgumentException | SecurityException e) {
+            // A hidden physical ID may be unavailable to this app.
+            return null;
+        }
     }
 
     private static Source physicalSource(CameraManager manager, Source base, Lens lens, Client client)
